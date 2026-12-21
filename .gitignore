@@ -1,4 +1,7 @@
 # Miscellaneous
+.venv-visual/
+.venv-mobileclip/
+/models/
 *.class
 *.log
 *.pyc

@@ -3,6 +3,7 @@ class ParsedDocument {
   final String filePath;
   final String fileExtension;
   final String content;
+  final List<({String location, String text})> sections;
   final int wordCount;
   final DateTime parsedAt;
 
@@ -11,6 +12,7 @@ class ParsedDocument {
     required this.filePath,
     required this.fileExtension,
     required this.content,
+    this.sections = const [],
     required this.wordCount,
     required this.parsedAt,
   });

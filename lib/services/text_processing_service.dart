@@ -13,6 +13,10 @@ class TextProcessingService {
       fileExtension: parsedDocument.fileExtension,
       originalContent: parsedDocument.content,
       cleanedContent: cleanedContent,
+      sections: [
+        for (final section in parsedDocument.sections)
+          (location: section.location, text: cleanText(section.text)),
+      ],
       wordCount: _countWords(cleanedContent),
       createdAt: DateTime.now(),
     );

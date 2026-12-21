@@ -1,18 +1,65 @@
 # Offline Multimodal Local Retrieval System
 
-A free, open-source, offline-first Flutter prototype for searching local text content and retrieving local images through metadata-based text queries.
+A Flutter Windows application for offline document and image retrieval.
 
 The validated implementation runs on Windows desktop and supports:
 
 ```text
-TXT and Markdown text retrieval
+TXT, Markdown, text-layer PDF, DOCX and XLSX content retrieval
 +
-JPG, JPEG, and PNG metadata-based image retrieval
+JPG, JPEG, and PNG metadata and MobileCLIP2-S0 visual retrieval
 ```
 
-The image-search branch uses local image descriptions and tags.
+### Windows 图文向量索引
 
-It does not directly analyse image pixels using CLIP, CNN, or another neural image model.
+选择同一个本地文件夹后，图片刷新和文档语义扩展使用同一目录专属的 Chroma 库，MobileCLIP 图片与 BERT 文档片段分集合存储。已有图片从 SQLite 复用向量；旧版文档集合按片段内容以及模型版本复用。SQLite 图片缓存保留，用于精确打分、小图库查询和 Chroma 故障回退。
+
+小于 256 张的图库直接做精确搜索。较大的图库用 HNSW 取最多 80 个视觉候选；首页额外查找匹配的相对路径，再检查文件可读性和修改时间、精确打分并排除查询原图。建议刷新一次已有图库以同步图片集合。安装依赖沿用下文 Windows 中文文档语义扩展的运行环境。
+
+2026-12-02 本机对照中，7 个示例图片查询的结果、顺序、分数和低分候选均与旧版一致。使用 512 维随机向量、真实临时文件和每组 15 个查询，256 条记录的 P95 从 237.07 ms 降至 120.16 ms，2,048 条从 1,199.06 ms 降至 121.41 ms，两组前十项与精确基线的平均重合率均为 100%。计时覆盖图库以图搜图的候选查找、文件校验和打分，使用预先计算的查询向量，不含图像编码、首页文件名扫描、翻译和界面渲染。2,048 条的首次同步另耗时 2.00 秒。该规模测试不测真实照片的语义准确率。[对照脚本](tool/check_image_chroma.py) · [测试输出](build/rc-audit/chroma-image-final.log)
+
+### Windows 文档检索验收
+
+使用现有项目 Python 环境，将文档依赖安装到独立目录。本机已配置，重建环境时运行一次：
+
+```powershell
+.\.venv-mobileclip\Scripts\python.exe -m pip install --only-binary=:all: --target models/document-runtime -r tool/document-requirements.txt
+```
+
+DOCX 主路径使用 Apache Tika 3.4.0。初次配置使用 JDK 17 或以上版本；可使用 Android Studio 的 JBR。本机的准备命令如下，其他机器请替换 JDK 路径：
+
+```powershell
+.\.venv-mobileclip\Scripts\python.exe tool/prepare_tika.py --java-home 'D:/Android Studio/jbr' --download
+```
+
+离线安装可将 `--download` 替换为 `--jar '本地路径/tika-app-3.4.0.jar'`。准备程序用固定 SHA-512 核对官方 JAR，编译解析适配器，并在项目的 `models/tika-runtime` 保存本机 Java 路径。索引时只在遇到需解析的 DOCX 后启动 Java，通过本地管道传递内容；同一批次复用进程。旧环境缺少 Tika 组件时，解析详情会提示已使用兼容解析器。更换 JDK 路径后需要重新运行准备命令。
+
+在首页点击「选择搜索文件夹」，选择 `data/document_acceptance`。搜索「恒温传感器」验证 PDF 第二页正文，搜索「折叠推车」验证 Word 表格，搜索「防潮包装袋」或「7358」验证 Excel 第二张工作表。首页同时索引选定目录及其子目录中的文档和图片，本次会话中可点刷新重新建索引。Windows 环境下无文字层的 PDF 页会尝试本地 OCR。Excel 公式单元格读取文件中已保存的计算结果。下文的周报和原型总结记录早期版本。
+
+当前 Windows 首页使用内存倒排索引检索文档。选择文件夹后，程序在后台为文本片段建立索引，查询时按实际出现的词项查找片段。刷新时重新读取当前目录。[大目录性能实测](docs/text_index_scale.md) · [文档与图片检索质量](docs/retrieval_quality.md)
+
+### Windows 中文文档语义扩展
+
+选择本地文件夹并启用「文档语义扩展」后，文件名和正文匹配会先显示。首次需要 BERT 时，页面显示已就绪的去重片段数量。建库期间可以继续搜索，最新查询会在索引就绪后补全语义结果。关键词已命中至少 10 个片段时，当前查询会直接使用关键词结果。
+
+「暂停建库」在当前批次写完后生效，点击「继续建库」可恢复。「取消建库」会关闭语义扩展，保留关键词搜索。清空、刷新或切换文件夹也会停止旧任务。下次启用时会复用同目录、同模型下已经写入的向量。超长片段可能延长单次暂停的等待时间。[后台建库测试与复测步骤](docs/background_indexing.md)
+
+首页选择文件夹后勾选「文档语义扩展」即可使用。首次语义查询将已解析的片段交给本机 CPU 编码。以后复用当前目录和同一模型版本下的向量。词项命中优先，剩余位置显示标为「语义相似」的候选。默认关闭，适合先用关键词检查文件名、正文或 OCR。库保存在 `%LOCALAPPDATA%/OfflineMultimodalRetrieval/document-chroma`。
+
+本机已安装运行环境。重建时使用 Python 3.13、项目已有的 Windows LiteRT 运行库以及同版本中文 BERT。将 `config.json`、`tokenizer.json`、`vocab.txt`、`model.safetensors` 放入 `models/bert-base-chinese`。转换程序核对权重 SHA-256。原始权重仅用于转换和对照；搜索使用本地分词文件及导出的 TFLite 编码器。[固定模型版本](https://huggingface.co/google-bert/bert-base-chinese/tree/8f23c25b06e129b6c986331a13d8d025a92cf0ea)
+
+```powershell
+.\.venv-mobileclip\Scripts\python.exe -m venv models/semantic-runtime
+.\models\semantic-runtime\Scripts\python.exe -m pip install -r tool/document-semantic-requirements.txt
+.\build\venv-tflite\Scripts\python.exe -X utf8 tool/convert_document_bert.py
+.\models\semantic-runtime\Scripts\python.exe -X utf8 tool/check_document_bert.py
+dart run tool/check_document_semantic.dart
+dart run tool/check_document_semantic.dart --holdout
+```
+
+### Original prototype report
+
+The following report describes the earlier metadata-based image-search prototype.
 
 ---
 

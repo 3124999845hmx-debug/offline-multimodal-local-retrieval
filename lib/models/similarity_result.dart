@@ -15,6 +15,7 @@ class SimilarityResult {
   ///
   /// A higher score indicates a stronger similarity.
   final double similarityScore;
+  final bool semantic;
 
   /// Time when the search was performed.
   final DateTime searchedAt;
@@ -24,6 +25,7 @@ class SimilarityResult {
     required this.query,
     required this.similarityScore,
     required this.searchedAt,
+    this.semantic = false,
   });
 
   /// Convenient access to the matched file name.
@@ -50,7 +52,10 @@ class SimilarityResult {
       return content;
     }
 
-    return '${content.substring(0, maximumLength)}...';
+    final offset = content.indexOf(query.trim().toLowerCase());
+    final start = offset > maximumLength - 24 ? offset - 24 : 0;
+    final end = (start + maximumLength).clamp(0, content.length);
+    return '${start > 0 ? '…' : ''}${content.substring(start, end)}${end < content.length ? '…' : ''}';
   }
 
   @override

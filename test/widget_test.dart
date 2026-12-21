@@ -1,6 +1,37 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:offline_multimodal_retrieval/main.dart';
+import 'package:offline_multimodal_retrieval/screens/search_screen.dart';
+import 'package:offline_multimodal_retrieval/services/visual_library_service.dart';
+import 'package:offline_multimodal_retrieval/services/document_semantic_search.dart';
+import 'package:offline_multimodal_retrieval/services/text_search_index.dart';
+import 'package:offline_multimodal_retrieval/models/similarity_result.dart';
+
+class _OfflineSemantic extends DocumentSemanticSearch {
+  @override
+  Future<List<SimilarityResult>> expand(String query, String directory,
+      TextSearchIndex index, List<SimilarityResult> lexical) async {
+    throw StateError('本地模型缺失');
+  }
+}
+
+class _EmptyGallery extends VisualLibraryService {
+  @override
+  Future<Map<String, dynamic>> request(String action,
+      [Map<String, String> parameters = const {}]) async => {'hits': []};
+}
+
+class _HomeGallery extends VisualLibraryService {
+  @override
+  Future<Map<String, dynamic>> request(String action,
+      [Map<String, String> parameters = const {}]) async {
+    expect(action, 'homeSearch');
+    expect(parameters['query'], '猫');
+    return {'hits': [{'path': 'data/sample_images/cat.jpg', 'score': 0.24}]};
+  }
+}
 
 /// Configures the widget test viewport to represent a Windows desktop window.
 ///
@@ -48,6 +79,49 @@ Future<void> pumpUntilFoundWithIo(
 }
 
 void main() {
+  testWidgets('keyword matches survive a missing semantic model', (tester) async {
+    configureDesktopTestView(tester);
+    await tester.pumpWidget(MaterialApp(home: SearchScreen(
+        visualService: _EmptyGallery(), semanticService: _OfflineSemantic())));
+    await pumpUntilFoundWithIo(tester, find.text('文档语义扩展'));
+    await tester.tap(find.text('文档语义扩展'));
+    await tester.enterText(find.byType(TextField), 'metadata');
+    await tester.tap(find.widgetWithText(FilledButton, 'Search'));
+    await pumpUntilFoundWithIo(tester, find.text('sample1.txt'));
+    expect(find.textContaining('文档语义扩展暂不可用'), findsOneWidget);
+  }, skip: !Platform.isWindows);
+
+  testWidgets('Windows homepage searches its real local BERT index', (tester) async {
+    configureDesktopTestView(tester);
+    final cache = Directory.systemTemp.createTempSync('bert-widget-');
+    final service = DocumentSemanticSearch(cacheDirectory: cache.path);
+    addTearDown(() async {
+      await service.worker.close();
+      await cache.delete(recursive: true);
+    });
+    await tester.pumpWidget(MaterialApp(home: SearchScreen(
+        visualService: _EmptyGallery(), semanticService: service)));
+    await pumpUntilFoundWithIo(tester, find.text('文档语义扩展'));
+    await tester.tap(find.text('文档语义扩展'));
+    await tester.enterText(find.byType(TextField), 'metadata');
+    // Start native process and pipe operations on the real event loop.
+    await tester.runAsync(() async {
+      await tester.tap(find.widgetWithText(FilledButton, 'Search'));
+    });
+    await pumpUntilFoundWithIo(tester, find.text('sample1.txt'), maximumAttempts: 250);
+    expect(find.textContaining('文档语义扩展暂不可用'), findsNothing);
+    expect(cache.listSync(recursive: true).whereType<File>()
+        .any((f) => f.path.endsWith('chroma.sqlite3')), isTrue);
+  }, skip: !Platform.isWindows || !File('models/bert-base-chinese-lite/layer-11.tflite').existsSync());
+  testWidgets('Chinese home query displays a visual image result', (tester) async {
+    configureDesktopTestView(tester);
+    await tester.pumpWidget(MaterialApp(home: SearchScreen(visualService: _HomeGallery())));
+    await pumpUntilFoundWithIo(tester, find.text('Search local content'));
+    await tester.enterText(find.byType(TextField), '猫');
+    await tester.tap(find.widgetWithText(FilledButton, 'Search'));
+    await pumpUntilFoundWithIo(tester, find.text('cat.jpg'));
+    expect(find.text('cat.jpg'), findsOneWidget);
+  }, skip: !Platform.isWindows);
   testWidgets(
     'Application starts and displays the retrieval interface',
         (WidgetTester tester) async {

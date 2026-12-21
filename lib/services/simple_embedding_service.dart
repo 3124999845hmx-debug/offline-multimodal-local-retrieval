@@ -135,9 +135,21 @@ class SimpleEmbeddingService {
       return [];
     }
 
-    return normalizedText
-        .split(' ')
-        .where((token) => token.trim().isNotEmpty)
-        .toList();
+    final tokens = <String>[];
+    final runs = RegExp(r'\p{Script=Han}+|[^\s\p{Script=Han}]+', unicode: true);
+    final han = RegExp(r'^\p{Script=Han}', unicode: true);
+    for (final match in runs.allMatches(normalizedText)) {
+      final word = match.group(0)!;
+      if (han.hasMatch(word)) {
+        final characters = word.runes.map(String.fromCharCode).toList();
+        tokens.addAll(characters);
+        for (var i = 1; i < characters.length; i++) {
+          tokens.add(characters[i - 1] + characters[i]);
+        }
+      } else {
+        tokens.add(word);
+      }
+    }
+    return tokens;
   }
 }

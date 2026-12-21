@@ -4,6 +4,7 @@ class SearchableDocument {
   final String fileExtension;
   final String originalContent;
   final String cleanedContent;
+  final List<({String location, String text})> sections;
   final int wordCount;
   final DateTime createdAt;
 
@@ -13,6 +14,7 @@ class SearchableDocument {
     required this.fileExtension,
     required this.originalContent,
     required this.cleanedContent,
+    this.sections = const [],
     required this.wordCount,
     required this.createdAt,
   });

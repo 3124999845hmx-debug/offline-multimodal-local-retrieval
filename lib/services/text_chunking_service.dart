@@ -6,12 +6,13 @@ class TextChunkingService {
       SearchableDocument document, {
         int chunkSize = 40,
       }) {
-    final words = document.cleanedContent
+    if (chunkSize <= 0) throw ArgumentError.value(chunkSize, 'chunkSize');
+    final chunks = <TextChunk>[];
+    void append(String content, String? location) {
+    final words = content
         .split(RegExp(r'\s+'))
         .where((word) => word.isNotEmpty)
         .toList();
-
-    final chunks = <TextChunk>[];
 
     for (var start = 0; start < words.length; start += chunkSize) {
       final end = (start + chunkSize < words.length)
@@ -26,12 +27,21 @@ class TextChunkingService {
           sourceFileName: document.fileName,
           sourceFilePath: document.filePath,
           chunkIndex: chunks.length,
+          location: location,
           content: chunkContent,
           wordCount: chunkWords.length,
         ),
       );
     }
 
+    }
+    if (document.sections.isEmpty) {
+      append(document.cleanedContent, null);
+    } else {
+      for (final section in document.sections) {
+        append(section.text, section.location);
+      }
+    }
     return chunks;
   }
 
